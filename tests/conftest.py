@@ -20,6 +20,7 @@ def tok():
 def tok_llama():
     from transformers import AutoTokenizer
     try:
-        return AutoTokenizer.from_pretrained("meta-llama/Llama-3.2-3B-Instruct")
+        from token_id.prompts import MODEL_NAME
+        return AutoTokenizer.from_pretrained(MODEL_NAME)
     except Exception as e:  # gated model; needs HF_TOKEN with access
         pytest.skip(f"Llama tokenizer unavailable: {type(e).__name__}")

@@ -1,4 +1,5 @@
 """Aligned prompt encoding: identical response token ids under every system prompt."""
+import os
 from dataclasses import dataclass
 
 import numpy as np
@@ -11,7 +12,8 @@ from ase.tokenization_utils import (
 )
 
 DATE_STRING = "20 Oct 2025"
-MODEL_NAME = "meta-llama/Llama-3.2-3B-Instruct"
+# Override only for pipeline smoke tests (e.g. an ungated mirror); real runs use the meta repo.
+MODEL_NAME = os.environ.get("TOKEN_ID_MODEL", "meta-llama/Llama-3.2-3B-Instruct")
 
 
 @dataclass(frozen=True)
