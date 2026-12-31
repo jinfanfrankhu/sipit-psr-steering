@@ -92,7 +92,9 @@ def main():
     arms = {}
     for name in args.arms.split(","):
         cls, folder, steered = ARMS[name]
-        arms[name] = (cls.load(model, tok, str(CKPT / folder / TRAIT), device=args.device).eval(), list(steered))
+        sm = cls.load(model, tok, str(CKPT / folder / TRAIT), device=args.device)
+        sm.eval()  # SteeredModelBase.eval() returns None, so it cannot be chained
+        arms[name] = (sm, list(steered))
 
     pos_msgs, neg_msgs = trait_messages(TRAIT), negative_messages(TRAIT)
     records, dropped = load_records(args.max_per_question, seed=0)

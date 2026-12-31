@@ -54,7 +54,8 @@ def main():
     arms = {}
     for name in args.arms.split(","):
         cls, folder, _ = ARMS[name]
-        arms[name] = cls.load(model, tok, str(CKPT / folder / TRAIT), device=args.device).eval()
+        arms[name] = cls.load(model, tok, str(CKPT / folder / TRAIT), device=args.device)
+        arms[name].eval()  # returns None, cannot be chained
     pool = build_pool()
     pool_names = [n for n, _ in pool]
     records, _ = load_records(5, seed=0)
