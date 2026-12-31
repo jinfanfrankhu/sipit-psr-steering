@@ -10,11 +10,15 @@ Evaluation (paid judge calls) is skipped.
 import argparse
 import asyncio
 import importlib
+import os
 import sys
 from pathlib import Path
 
 PAPER = Path(__file__).resolve().parent.parent / "third_party" / "steer-like-the-llm"
 sys.path.insert(0, str(PAPER))
+# ase.evaluation.persona_judge constructs an OpenAI client at import time; no judge call is made
+# here (run_eval=False), so a placeholder key only satisfies the constructor.
+os.environ.setdefault("OPENAI_API_KEY", "unused-no-eval-calls")
 
 from ase.experiment_utils.train_and_eval_on_persona_vectors import run_train_and_eval_on_persona_vectors  # noqa: E402
 
