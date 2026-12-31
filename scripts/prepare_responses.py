@@ -95,9 +95,29 @@ def generate(args):
             print(f"generated {min(b + args.batch_size, len(todo))}/{len(todo)}", flush=True)
 
 
+def anthropic_key() -> str:
+    """ANTHROPIC_API_KEY / ANTHROPIC_KEY from the environment, else from the repo's gitignored .env."""
+    key = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_KEY")
+    env = Path(__file__).resolve().parent.parent / ".env"
+    if not key and env.exists():
+        for line in env.read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() in ("ANTHROPIC_API_KEY", "ANTHROPIC_KEY"):
+                key = v.strip().strip('"').strip("'")
+    if not key:
+        raise SystemExit("no Anthropic key: set ANTHROPIC_KEY or add it to .env")
+    return key
+
+
 def coherence_prompt():
-    from ase.evaluation.persona_judge import Prompts
-    return Prompts["coherence_0_100"]
+    """The persona_vectors coherence prompt, read as a literal (ase's copy imports openai at module load)."""
+    import ast
+    tree = ast.parse((data_dir() / "persona_vectors" / "eval" / "prompts.py").read_text())
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Subscript)
+                and ast.literal_eval(node.targets[0].slice) == "coherence_0_100"):
+            return ast.literal_eval(node.value)
+    raise KeyError("coherence_0_100")
 
 
 def parse_score(text: str):
@@ -112,9 +132,7 @@ def judge(args):
     from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
     from anthropic.types.messages.batch_create_params import Request
 
-    key = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_KEY")
-    if not key:
-        raise SystemExit("set ANTHROPIC_KEY or ANTHROPIC_API_KEY")
+    key = anthropic_key()
     client = anthropic.Anthropic(api_key=key)
     rows = [json.loads(l) for l in raw_path().read_text().splitlines()]
     _, trait_extract_prompt, trait_eval_prompt = build_jobs()
@@ -126,7 +144,7 @@ def judge(args):
             cid = f"r{n}-{metric}"
             index[cid] = (n, metric)
             reqs.append(Request(custom_id=cid, params=MessageCreateParamsNonStreaming(
-                model=args.judge_model, max_tokens=2048, output_config={"effort": "low"},
+                model=args.judge_model, max_tokens=16, thinking={"type": "between_tools"},
                 messages=[{"role": "user", "content": tpl.format(question=r["question"], answer=r["answer"])}])))
     if args.dry_run:
         print(f"{len(reqs)} judge requests for {len(rows)} responses with {args.judge_model}")
@@ -186,7 +204,7 @@ def main():
     ap.add_argument("stage", choices=["generate", "judge"])
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--batch_size", type=int, default=50)
-    ap.add_argument("--judge_model", default="claude-opus-5-5")
+    ap.add_argument("--judge_model", default="claude-sonnet-5-5")
     ap.add_argument("--dry_run", action="store_true")
     args = ap.parse_args()
     {"generate": generate, "judge": judge}[args.stage](args)
