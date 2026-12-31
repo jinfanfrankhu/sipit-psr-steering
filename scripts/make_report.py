@@ -48,8 +48,13 @@ def primary_contrast(df, eligible, alpha_kind="matched"):
     pp = pp.groupby(["question_id", "record_id", "position", "family"], as_index=False).certified.mean()
     pp = pp.rename(columns={"family": "arm"})
     res = {"certified": cluster_bootstrap_diff(pp, "certified", PRIMARY_A, PRIMARY_B)}
-    for ref in ("paraphrase", "unsteered"):
-        res[f"{PRIMARY_A}_minus_{ref}"] = cluster_bootstrap_diff(pp, "certified", PRIMARY_A, ref)
+    res["recovered"] = None  # filled below
+    rp = per_position(d.assign(recovered=(d["rank"] == 0).astype(float)), "recovered")
+    rp = rp.groupby(["question_id", "record_id", "position", "family"], as_index=False).recovered.mean()
+    res["recovered"] = cluster_bootstrap_diff(rp.rename(columns={"family": "arm"}), "recovered", PRIMARY_A, PRIMARY_B)
+    for ref in ("paraphrase", "unsteered", "A-Const15"):  # A-Const15: epoch-matched constant (amendment 5)
+        if ref in set(pp.arm):
+            res[f"{PRIMARY_A}_minus_{ref}"] = cluster_bootstrap_diff(pp, "certified", PRIMARY_A, ref)
     per_seed = {}
     dd = d[d.arm.str.contains(r"\.s\d")]
     for seed in sorted(dd.arm.str.extract(r"\.(s\d)")[0].unique()):
