@@ -44,7 +44,7 @@ def main():
     ap.add_argument("--max_records", type=int, default=None)
     ap.add_argument("--max_tokens", type=int, default=128)
     ap.add_argument("--arms", default=",".join(ARMS))
-    ap.add_argument("--out", default="results/instruction_test.csv")
+    ap.add_argument("--out", default=str(Path(__file__).resolve().parent.parent / "results" / "instruction_test.csv"))
     args = ap.parse_args()
 
     torch.backends.cuda.matmul.allow_tf32 = False
