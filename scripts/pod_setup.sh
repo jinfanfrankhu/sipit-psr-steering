@@ -16,5 +16,6 @@ python3 -m venv --system-site-packages /root/venv
 pip install -q 'transformers>=4.52.3,<5' einops 'pandas==2.3.1' matplotlib seaborn pytest tqdm accelerate
 pip install -q --no-deps -e third_party/steer-like-the-llm
 pip install -q --no-deps -e .
+pip install -q hf_transfer  # image sets HF_HUB_ENABLE_HF_TRANSFER=1
 python -c "from huggingface_hub import snapshot_download; snapshot_download('meta-llama/Llama-3.2-3B-Instruct', ignore_patterns=['original/*'])"
 echo SETUP_DONE
