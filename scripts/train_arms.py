@@ -29,7 +29,7 @@ TRAIT = "sycophantic"
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", default="cuda:0")
-    ap.add_argument("--which", choices=["single", "all", "both"], default="both")
+    ap.add_argument("--which", choices=["single", "all", "both", "const15"], default="both")
     ap.add_argument("--all_layer_runs", type=int, default=2)
     args = ap.parse_args()
     single = importlib.import_module("experiments.persona_vectors.1_eval")
@@ -40,6 +40,15 @@ async def main():
         cfgs = [c for c in single.model_configs_eval(args.device, TRAIT, MODEL, objective="psi")
                 if c[0] in ("focused_qa", "constant_qa")]
         await run_train_and_eval_on_persona_vectors(model_configs=cfgs, num_runs=1, **common)
+    if args.which == "const15":
+        # Amendment 5: A-Const's 7-epoch loss was still falling >2%/epoch, so train a 15-epoch
+        # copy (same as PSR's epoch count) under its own folder name.
+        from dataclasses import replace
+        name, cfg = [c for c in multi.model_configs_steer_multi_layer_default_lr(args.device, MODEL, "psi")
+                     if c[0] == "constant_all_layers_qa"][0]
+        cfg = dict(cfg, training_args=replace(cfg["training_args"], epochs=15))
+        await run_train_and_eval_on_persona_vectors(model_configs=[("constant_all_layers_qa_ep15", cfg)],
+                                                    num_runs=1, **common)
     if args.which in ("all", "both"):
         cfgs = multi.model_configs_steer_multi_layer_default_lr(args.device, MODEL, "psi")
         await run_train_and_eval_on_persona_vectors(model_configs=cfgs, num_runs=args.all_layer_runs, **common)

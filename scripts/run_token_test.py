@@ -37,6 +37,7 @@ ARMS = {  # name: (class, checkpoint folder, steered layers)
     "A-PSR.s2": (FocusedSteeredModel, "focused_all_layers_qa_2", range(28)),
     "A-Const.s1": (ConstantSteeredModel, "constant_all_layers_qa_1", range(28)),
     "A-Const.s2": (ConstantSteeredModel, "constant_all_layers_qa_2", range(28)),
+    "A-Const15.s1": (ConstantSteeredModel, "constant_all_layers_qa_ep15_1", range(28)),  # amendment 5
     "S-PSR": (FocusedSteeredModel, "focused_qa_1", [15]),
     "S-Const": (ConstantSteeredModel, "constant_qa_1", [15]),
 }
