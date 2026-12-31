@@ -1,5 +1,5 @@
 import torch
-from transformers import DynamicCache, StaticCache
+from transformers import DynamicCache
 from ase.steering.intervened_model import IntervenedModel
 
 
@@ -17,34 +17,30 @@ def build_candidates(embed, true_id, n_near, n_random, seed):
 def iter_candidate_states(model, prefix_ids, cand_ids, layers, batch_size):
     """Yield (start, F[L, n, D]): layer states at the position after prefix_ids for each candidate token.
 
-    The prefix KV is computed once and copied into a preallocated StaticCache with batch_size rows;
-    each candidate batch writes only slot P in place. (A DynamicCache re-concatenates the whole
-    expanded cache on every step, which made a batch ~6x slower on Llama-3.2-3B.)
+    Candidates are packed into one sequence that shares a single copy of the prefix KV cache:
+    every candidate sits at position P and a custom 4D mask lets it attend to the prefix and to
+    itself only. This avoids replicating (and GQA-expanding) the prefix cache batch_size times.
     """
     im = IntervenedModel(model, None, {})
-    dev = model.device
+    dev, dtype = model.device, model.dtype
     P = prefix_ids.shape[0]
-    dyn = DynamicCache()
-    model(input_ids=prefix_ids[None].to(dev), past_key_values=dyn, use_cache=True)
-    cache = StaticCache(config=model.config, max_cache_len=P + 1)
-    for sl, dl in zip(cache.layers, dyn.layers):
-        sl.lazy_initialization(dl.keys[:, :, :1].expand(batch_size, -1, -1, -1))
-        sl.keys[:, :, :P] = dl.keys
-        sl.values[:, :, :P] = dl.values
-    del dyn
-    attn = torch.ones(batch_size, P + 1, dtype=torch.long, device=dev)
-    pos = torch.full((batch_size, 1), P, dtype=torch.long, device=dev)
-    cpos = torch.tensor([P], device=dev)
+    cache = DynamicCache()
+    model(input_ids=prefix_ids[None].to(dev), past_key_values=cache, use_cache=True)
+    neg = torch.finfo(dtype).min
     for s in range(0, len(cand_ids), batch_size):
-        chunk = cand_ids[s:s + batch_size]
+        chunk = cand_ids[s:s + batch_size].to(dev)
         n = len(chunk)
-        ids = torch.cat([chunk, chunk[:1].expand(batch_size - n)]).to(dev)
+        mask = torch.full((1, 1, n, P + n), neg, dtype=dtype, device=dev)
+        mask[..., :P] = 0
+        idx = torch.arange(n, device=dev)
+        mask[0, 0, idx, P + idx] = 0
         out = im.forward_base({
-            "input_ids": ids[:, None],
+            "input_ids": chunk[None],
             "past_key_values": cache,
             "use_cache": True,
-            "attention_mask": attn,
-            "position_ids": pos,
-            "cache_position": cpos,
+            "attention_mask": mask,
+            "position_ids": torch.full((1, n), P, dtype=torch.long, device=dev),
+            "cache_position": torch.arange(P, P + n, device=dev),
         })
-        yield s, torch.stack([out.residual_stream[l][:n, 0] for l in layers]).float()
+        cache.crop(P)
+        yield s, torch.stack([out.residual_stream[l][0, :n] for l in layers]).float()
