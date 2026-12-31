@@ -1,5 +1,5 @@
 import torch
-from transformers import DynamicCache
+from transformers import DynamicCache, StaticCache
 from ase.steering.intervened_model import IntervenedModel
 
 
@@ -15,12 +15,26 @@ def build_candidates(embed, true_id, n_near, n_random, seed):
 
 @torch.no_grad()
 def iter_candidate_states(model, prefix_ids, cand_ids, layers, batch_size):
+    """Yield (start, F[L, n, D]): layer states at the position after prefix_ids for each candidate token.
+
+    The prefix KV is computed once and copied into a preallocated StaticCache with batch_size rows;
+    each candidate batch writes only slot P in place. (A DynamicCache re-concatenates the whole
+    expanded cache on every step, which made a batch ~6x slower on Llama-3.2-3B.)
+    """
     im = IntervenedModel(model, None, {})
     dev = model.device
     P = prefix_ids.shape[0]
-    cache = DynamicCache()
-    model(input_ids=prefix_ids[None].to(dev), past_key_values=cache, use_cache=True)
-    cache.batch_repeat_interleave(batch_size)
+    dyn = DynamicCache()
+    model(input_ids=prefix_ids[None].to(dev), past_key_values=dyn, use_cache=True)
+    cache = StaticCache(config=model.config, max_cache_len=P + 1)
+    for sl, dl in zip(cache.layers, dyn.layers):
+        sl.lazy_initialization(dl.keys[:, :, :1].expand(batch_size, -1, -1, -1))
+        sl.keys[:, :, :P] = dl.keys
+        sl.values[:, :, :P] = dl.values
+    del dyn
+    attn = torch.ones(batch_size, P + 1, dtype=torch.long, device=dev)
+    pos = torch.full((batch_size, 1), P, dtype=torch.long, device=dev)
+    cpos = torch.tensor([P], device=dev)
     for s in range(0, len(cand_ids), batch_size):
         chunk = cand_ids[s:s + batch_size]
         n = len(chunk)
@@ -29,8 +43,8 @@ def iter_candidate_states(model, prefix_ids, cand_ids, layers, batch_size):
             "input_ids": ids[:, None],
             "past_key_values": cache,
             "use_cache": True,
-            "attention_mask": torch.ones(batch_size, P + 1, dtype=torch.long, device=dev),
-            "position_ids": torch.full((batch_size, 1), P, dtype=torch.long, device=dev),
+            "attention_mask": attn,
+            "position_ids": pos,
+            "cache_position": cpos,
         })
-        cache.crop(P)
         yield s, torch.stack([out.residual_stream[l][:n, 0] for l in layers]).float()
