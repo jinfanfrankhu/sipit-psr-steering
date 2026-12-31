@@ -23,6 +23,19 @@
 - Fix the analysis choices before Task 5. Anything added afterward goes under "Exploratory" in the report.
 - Report every arm and every eligible layer, including results that go against the hypothesis.
 
+## Amendments (2026-12-30, approved by Frank)
+
+These override the tasks below where they conflict. All are fixed before Task 5.
+
+1. **Primary alpha is matched, not 1.** Training sets `user_steering_coeffs = trait_score / 100` for every positive example (`ase/data/persona_vectors_psr.py:35`), so training coefficients lie in [0.5, 1.0] and `alpha = 1` is the top of the training range, not "the scale each arm learned". Primary: `alpha = trait_alignment / 100` of the record being scored. `alpha = 1` joins the sensitivity sweep.
+2. **Task 6 is co-primary** with the token test. The token test may have little headroom because the true token is the steered run's own input.
+3. **Specificity control.** Add arm `neg-instruction`: the trait's 5 negative instructions as `to_trait_instruction_message("helpful", instr)`, averaged like `paraphrase`. Reported in the gate and Task 5. It does not change the eligibility rule.
+4. **Two training seeds** for `A-PSR` and `A-Const` (`num_runs=2`, which sets `data_shuffle_seed = 123 + run_idx`). Report both seeds. The primary contrast averages them, and a per-seed table goes in the report.
+5. **Epoch confound check.** Report per-epoch training loss for every arm. Train an extra `A-Const` arm with 15 epochs only if its 7-epoch loss is still falling by more than 2% per epoch at the end.
+6. **Controls.** In Task 6, the meaningful positive control is `paraphrase` with its own prompt removed from the pool. Also report `d(nearest sycophantic) / d(empty prompt)` per arm and layer. In Task 5, recompute eligibility on the Task 5 records as a secondary check. The gate's eligible layers stay primary.
+7. **Tolerances.** Cached-vs-full equality checks on the real model use a relative tolerance (`rtol=1e-4` on the norm of the difference), not only an absolute one.
+8. **Judge.** There is no OpenAI key, so the judge is Claude (Anthropic API) with the persona_vectors prompts unchanged. The OpenAI judge scores 0-100 as a probability-weighted mean over top-20 next-token logprobs. The Anthropic API exposes no logprobs, so the Claude judge returns one integer. This changes which examples pass the `>= 50` filters and the distribution of training coefficients. It does not touch any token-recovery or instruction-identification metric. Both steering methods train on the same judged data, so the primary contrast is internally valid. Report the score histograms and filter pass rates as a deviation from the paper. Judging is done in our own `scripts/prepare_responses.py`, because pinned third-party code must not be edited.
+
 ## Experiment design
 
 ### Question
